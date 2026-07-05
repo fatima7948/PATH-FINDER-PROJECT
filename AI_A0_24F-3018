@@ -1,0 +1,530 @@
+import tkinter as tk
+from tkinter import messagebox
+import random
+import time
+
+CELL_SIZE = 30
+
+rows = 10
+cols = 10
+grid = []
+rects = []
+
+start_pos = None
+goal_pos = None
+
+mode = "wall"
+
+root = None
+canvas = None
+
+heuristic_var = None
+algo_var = None
+
+nodes_label = None
+cost_label = None
+time_label = None
+
+
+def get_neighbors(row, col):
+    result = []
+
+    if row - 1 >= 0 and grid[row - 1][col] != 1:
+        result.append((row - 1, col))
+    if row + 1 < rows and grid[row + 1][col] != 1:
+        result.append((row + 1, col))
+    if col - 1 >= 0 and grid[row][col - 1] != 1:
+        result.append((row, col - 1))
+    if col + 1 < cols and grid[row][col + 1] != 1:
+        result.append((row, col + 1))
+
+    return result
+
+
+def manhattan_distance(a, b):
+    return abs(a[0] - b[0]) + abs(a[1] - b[1])
+
+
+def euclidean_distance(a, b):
+    dx = a[0] - b[0]
+    dy = a[1] - b[1]
+    return (dx * dx + dy * dy) ** 0.5
+
+
+def get_heuristic(a, b):
+    if heuristic_var.get() == "Manhattan":
+        return manhattan_distance(a, b)
+    else:
+        return euclidean_distance(a, b)
+
+
+def bfs(start, goal):
+    queue = []
+    first_path = [start]
+    queue.append(first_path)
+
+    visited = [start]
+    steps = []
+
+    while len(queue) > 0:
+        path = queue.pop(0)
+        node = path[len(path) - 1]
+
+        if node == goal:
+            frontier_nodes = []
+            for p in queue:
+                frontier_nodes.append(p[len(p) - 1])
+            steps.append((node, frontier_nodes))
+            cost = len(path) - 1
+            return steps, path, cost
+
+        neighbours = get_neighbors(node[0], node[1])
+        for neighbour in neighbours:
+            if neighbour not in visited:
+                visited.append(neighbour)
+                new_path = []
+                for city in path:
+                    new_path.append(city)
+                new_path.append(neighbour)
+                queue.append(new_path)
+
+        frontier_nodes = []
+        for p in queue:
+            frontier_nodes.append(p[len(p) - 1])
+        steps.append((node, frontier_nodes))
+
+    return steps, [], -1
+
+
+def ucs(start, goal):
+    queue = [[start]]
+    cost_list = [0]
+
+    visited_cost = {}
+    visited_cost[start] = 0
+    steps = []
+
+    while len(queue) > 0:
+
+        best_index = 0
+        i = 0
+        while i < len(cost_list):
+            if cost_list[i] < cost_list[best_index]:
+                best_index = i
+            i = i + 1
+
+        path = queue.pop(best_index)
+        current_cost = cost_list.pop(best_index)
+        node = path[len(path) - 1]
+
+        if node == goal:
+            frontier_nodes = []
+            for p in queue:
+                frontier_nodes.append(p[len(p) - 1])
+            steps.append((node, frontier_nodes))
+            return steps, path, current_cost
+
+        neighbours = get_neighbors(node[0], node[1])
+        for neighbour in neighbours:
+            new_cost = current_cost + 1
+            if neighbour not in visited_cost or new_cost < visited_cost[neighbour]:
+                visited_cost[neighbour] = new_cost
+                new_path = []
+                for city in path:
+                    new_path.append(city)
+                new_path.append(neighbour)
+                queue.append(new_path)
+                cost_list.append(new_cost)
+
+        frontier_nodes = []
+        for p in queue:
+            frontier_nodes.append(p[len(p) - 1])
+        steps.append((node, frontier_nodes))
+
+    return steps, [], -1
+
+
+def gbfs(start, goal):
+    queue = [[start]]
+    h_list = [get_heuristic(start, goal)]
+
+    visited = [start]
+    steps = []
+
+    while len(queue) > 0:
+
+        best_index = 0
+        i = 0
+        while i < len(h_list):
+            if h_list[i] < h_list[best_index]:
+                best_index = i
+            i = i + 1
+
+        path = queue.pop(best_index)
+        h_list.pop(best_index)
+        node = path[len(path) - 1]
+
+        if node == goal:
+            frontier_nodes = []
+            for p in queue:
+                frontier_nodes.append(p[len(p) - 1])
+            steps.append((node, frontier_nodes))
+            cost = len(path) - 1
+            return steps, path, cost
+
+        neighbours = get_neighbors(node[0], node[1])
+        for neighbour in neighbours:
+            if neighbour not in visited:
+                visited.append(neighbour)
+                new_path = []
+                for city in path:
+                    new_path.append(city)
+                new_path.append(neighbour)
+                queue.append(new_path)
+                h_list.append(get_heuristic(neighbour, goal))
+
+        frontier_nodes = []
+        for p in queue:
+            frontier_nodes.append(p[len(p) - 1])
+        steps.append((node, frontier_nodes))
+
+    return steps, [], -1
+
+
+def astar(start, goal):
+    queue = [[start]]
+    g_list = [0]
+    f_list = [get_heuristic(start, goal)]
+
+    visited_g = {}
+    visited_g[start] = 0
+    steps = []
+
+    while len(queue) > 0:
+
+        best_index = 0
+        i = 0
+        while i < len(f_list):
+            if f_list[i] < f_list[best_index]:
+                best_index = i
+            i = i + 1
+
+        path = queue.pop(best_index)
+        current_g = g_list.pop(best_index)
+        f_list.pop(best_index)
+        node = path[len(path) - 1]
+
+        if node == goal:
+            frontier_nodes = []
+            for p in queue:
+                frontier_nodes.append(p[len(p) - 1])
+            steps.append((node, frontier_nodes))
+            return steps, path, current_g
+
+        neighbours = get_neighbors(node[0], node[1])
+        for neighbour in neighbours:
+            new_g = current_g + 1
+            if neighbour not in visited_g or new_g < visited_g[neighbour]:
+                visited_g[neighbour] = new_g
+                new_path = []
+                for city in path:
+                    new_path.append(city)
+                new_path.append(neighbour)
+                h = get_heuristic(neighbour, goal)
+                queue.append(new_path)
+                g_list.append(new_g)
+                f_list.append(new_g + h)
+
+        frontier_nodes = []
+        for p in queue:
+            frontier_nodes.append(p[len(p) - 1])
+        steps.append((node, frontier_nodes))
+
+    return steps, [], -1
+
+
+# ---------------- tkinter GUI code ----------------
+
+
+def create_grid():
+    global rows, cols, grid, rects, start_pos, goal_pos
+
+    try:
+        r = int(rows_entry.get())
+        c = int(cols_entry.get())
+    except:
+        messagebox.showinfo("Error", "Enter valid numbers for rows and columns")
+        return
+
+    rows = r
+    cols = c
+    start_pos = None
+    goal_pos = None
+
+    grid = []
+    i = 0
+    while i < rows:
+        row_list = []
+        j = 0
+        while j < cols:
+            row_list.append(0)
+            j = j + 1
+        grid.append(row_list)
+        i = i + 1
+
+    canvas.delete("all")
+    canvas.config(width=cols * CELL_SIZE, height=rows * CELL_SIZE)
+
+    rects = []
+    i = 0
+    while i < rows:
+        rect_row = []
+        j = 0
+        while j < cols:
+            x1 = j * CELL_SIZE
+            y1 = i * CELL_SIZE
+            x2 = x1 + CELL_SIZE
+            y2 = y1 + CELL_SIZE
+            rect_id = canvas.create_rectangle(x1, y1, x2, y2, fill="white", outline="gray")
+            rect_row.append(rect_id)
+            j = j + 1
+        rects.append(rect_row)
+        i = i + 1
+
+    clear_metrics()
+
+
+def color_cell(row, col, color):
+    canvas.itemconfig(rects[row][col], fill=color)
+
+
+def redraw_grid():
+    for i in range(rows):
+        for j in range(cols):
+            if grid[i][j] == 1:
+                color_cell(i, j, "black")
+            else:
+                color_cell(i, j, "white")
+
+    if start_pos != None:
+        color_cell(start_pos[0], start_pos[1], "orange")
+    if goal_pos != None:
+        color_cell(goal_pos[0], goal_pos[1], "red")
+
+
+def on_click(event):
+    global start_pos, goal_pos
+
+    col = event.x // CELL_SIZE
+    row = event.y // CELL_SIZE
+
+    if row < 0 or row >= rows or col < 0 or col >= cols:
+        return
+
+    if mode == "wall":
+        if grid[row][col] == 1:
+            grid[row][col] = 0
+        else:
+            grid[row][col] = 1
+
+    if mode == "start":
+        start_pos = (row, col)
+        grid[row][col] = 0
+
+    if mode == "goal":
+        goal_pos = (row, col)
+        grid[row][col] = 0
+
+    redraw_grid()
+
+
+def set_mode_wall():
+    global mode
+    mode = "wall"
+
+
+def set_mode_start():
+    global mode
+    mode = "start"
+
+
+def set_mode_goal():
+    global mode
+    mode = "goal"
+
+
+def clear_grid():
+    global start_pos, goal_pos
+    start_pos = None
+    goal_pos = None
+    for i in range(rows):
+        for j in range(cols):
+            grid[i][j] = 0
+    redraw_grid()
+    clear_metrics()
+
+
+def random_maze():
+    try:
+        density = int(density_entry.get())
+    except:
+        messagebox.showinfo("Error", "Enter a valid density number 0-100")
+        return
+
+    for i in range(rows):
+        for j in range(cols):
+            if (i, j) == start_pos or (i, j) == goal_pos:
+                grid[i][j] = 0
+            else:
+                num = random.randint(1, 100)
+                if num <= density:
+                    grid[i][j] = 1
+                else:
+                    grid[i][j] = 0
+
+    redraw_grid()
+    clear_metrics()
+
+
+def clear_metrics():
+    nodes_label.config(text="Nodes Expanded: -")
+    cost_label.config(text="Path Cost: -")
+    time_label.config(text="Time (ms): -")
+
+
+def run_search():
+    if start_pos == None or goal_pos == None:
+        messagebox.showinfo("Error", "Set both Start and Goal first")
+        return
+
+    redraw_grid()
+
+    algo = algo_var.get()
+
+    start_time = time.time()
+
+    if algo == "BFS":
+        steps, path, cost = bfs(start_pos, goal_pos)
+    elif algo == "UCS":
+        steps, path, cost = ucs(start_pos, goal_pos)
+    elif algo == "GBFS":
+        steps, path, cost = gbfs(start_pos, goal_pos)
+    else:
+        steps, path, cost = astar(start_pos, goal_pos)
+
+    end_time = time.time()
+    elapsed_ms = (end_time - start_time) * 1000
+
+    nodes_expanded = len(steps)
+
+    animate_steps(steps, 0, path, nodes_expanded, cost, elapsed_ms)
+
+
+def animate_steps(steps, index, path, nodes_expanded, cost, elapsed_ms):
+    if index >= len(steps):
+        show_path(path, nodes_expanded, cost, elapsed_ms)
+        return
+
+    current = steps[index][0]
+    frontier_nodes = steps[index][1]
+
+    for node in frontier_nodes:
+        if node != start_pos and node != goal_pos:
+            color_cell(node[0], node[1], "yellow")
+
+    if current != start_pos and current != goal_pos:
+        color_cell(current[0], current[1], "#66b3ff")
+
+    root.after(20, animate_steps, steps, index + 1, path, nodes_expanded, cost, elapsed_ms)
+
+
+def show_path(path, nodes_expanded, cost, elapsed_ms):
+    if len(path) == 0:
+        messagebox.showinfo("No Path", "No path found between Start and Goal")
+    else:
+        for node in path:
+            if node != start_pos and node != goal_pos:
+                color_cell(node[0], node[1], "green")
+
+    color_cell(start_pos[0], start_pos[1], "orange")
+    color_cell(goal_pos[0], goal_pos[1], "red")
+
+    nodes_label.config(text="Nodes Expanded: " + str(nodes_expanded))
+
+    if cost == -1:
+        cost_label.config(text="Path Cost: No path")
+    else:
+        cost_label.config(text="Path Cost: " + str(cost))
+
+    time_label.config(text="Time (ms): " + str(round(elapsed_ms, 3)))
+
+
+root = tk.Tk()
+root.title("Pathfinding Visualizer")
+
+top_frame = tk.Frame(root)
+top_frame.pack(pady=5)
+
+tk.Label(top_frame, text="Rows:").grid(row=0, column=0)
+rows_entry = tk.Entry(top_frame, width=5)
+rows_entry.insert(0, "10")
+rows_entry.grid(row=0, column=1)
+
+tk.Label(top_frame, text="Cols:").grid(row=0, column=2)
+cols_entry = tk.Entry(top_frame, width=5)
+cols_entry.insert(0, "10")
+cols_entry.grid(row=0, column=3)
+
+tk.Button(top_frame, text="Create Grid", command=create_grid).grid(row=0, column=4, padx=5)
+
+tk.Label(top_frame, text="Density %:").grid(row=0, column=5)
+density_entry = tk.Entry(top_frame, width=5)
+density_entry.insert(0, "30")
+density_entry.grid(row=0, column=6)
+
+tk.Button(top_frame, text="Random Maze", command=random_maze).grid(row=0, column=7, padx=5)
+
+mode_frame = tk.Frame(root)
+mode_frame.pack(pady=5)
+
+tk.Button(mode_frame, text="Set Start", command=set_mode_start).grid(row=0, column=0, padx=5)
+tk.Button(mode_frame, text="Set Goal", command=set_mode_goal).grid(row=0, column=1, padx=5)
+tk.Button(mode_frame, text="Wall Mode", command=set_mode_wall).grid(row=0, column=2, padx=5)
+tk.Button(mode_frame, text="Clear Grid", command=clear_grid).grid(row=0, column=3, padx=5)
+
+algo_frame = tk.Frame(root)
+algo_frame.pack(pady=5)
+
+tk.Label(algo_frame, text="Algorithm:").grid(row=0, column=0)
+algo_var = tk.StringVar(value="BFS")
+tk.Radiobutton(algo_frame, text="BFS", variable=algo_var, value="BFS").grid(row=0, column=1)
+tk.Radiobutton(algo_frame, text="UCS", variable=algo_var, value="UCS").grid(row=0, column=2)
+tk.Radiobutton(algo_frame, text="GBFS", variable=algo_var, value="GBFS").grid(row=0, column=3)
+tk.Radiobutton(algo_frame, text="A*", variable=algo_var, value="A*").grid(row=0, column=4)
+
+tk.Label(algo_frame, text="   Heuristic:").grid(row=0, column=5)
+heuristic_var = tk.StringVar(value="Manhattan")
+tk.Radiobutton(algo_frame, text="Manhattan", variable=heuristic_var, value="Manhattan").grid(row=0, column=6)
+tk.Radiobutton(algo_frame, text="Euclidean", variable=heuristic_var, value="Euclidean").grid(row=0, column=7)
+
+tk.Button(algo_frame, text="Run Search", command=run_search, bg="lightgreen").grid(row=0, column=8, padx=10)
+
+canvas = tk.Canvas(root, width=cols * CELL_SIZE, height=rows * CELL_SIZE, bg="white")
+canvas.pack(pady=10)
+canvas.bind("<Button-1>", on_click)
+
+metrics_frame = tk.Frame(root)
+metrics_frame.pack(pady=5)
+
+nodes_label = tk.Label(metrics_frame, text="Nodes Expanded: -", font=("Arial", 11))
+nodes_label.grid(row=0, column=0, padx=15)
+
+cost_label = tk.Label(metrics_frame, text="Path Cost: -", font=("Arial", 11))
+cost_label.grid(row=0, column=1, padx=15)
+
+time_label = tk.Label(metrics_frame, text="Time (ms): -", font=("Arial", 11))
+time_label.grid(row=0, column=2, padx=15)
+
+create_grid()
+
+root.mainloop()
